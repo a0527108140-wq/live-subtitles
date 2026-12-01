@@ -35,6 +35,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(Prefs.NAME, MODE_PRIVATE)
+        if (prefs.getString(Prefs.MODEL, "") == Prefs.OLD_MODEL) {
+            prefs.edit().putString(Prefs.MODEL, Prefs.DEFAULT_MODEL).apply()
+        }
         val pad = (16 * resources.displayMetrics.density).toInt()
 
         val root = LinearLayout(this).apply {
@@ -56,7 +59,7 @@ class MainActivity : Activity() {
         root.addView(label("מפתח API של Gemini:"))
         keyInput = EditText(this).apply {
             setText(prefs.getString(Prefs.KEY, ""))
-            hint = "AIza..."
+            hint = "AQ... או AIza..."
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             textDirection = View.TEXT_DIRECTION_LTR
         }
