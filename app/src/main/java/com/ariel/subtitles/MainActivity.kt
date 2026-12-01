@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var keyInput: EditText
     private lateinit var modelInput: EditText
+    private lateinit var rpmInput: EditText
     private lateinit var status: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +80,15 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
         }
         root.addView(modelInput)
+
+        root.addView(label("מקסימום בקשות לדקה (במפתח חינמי: 5):"))
+        rpmInput = EditText(this).apply {
+            setText(prefs.getInt(Prefs.RPM, Prefs.DEFAULT_RPM).toString())
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        root.addView(rpmInput)
+        root.addView(label("כל קטע סאונד יהיה באורך של 60 חלקי המספר הזה, בשניות. 5 בקשות = קטע של 12 שניות.", 12f))
 
         root.addView(Button(this).apply {
             text = "1. אשר הצגה מעל אפליקציות אחרות"
@@ -131,6 +141,7 @@ class MainActivity : Activity() {
         prefs.edit()
             .putString(Prefs.KEY, keyInput.text.toString().trim())
             .putString(Prefs.MODEL, modelInput.text.toString().trim().ifEmpty { Prefs.DEFAULT_MODEL })
+            .putInt(Prefs.RPM, rpmInput.text.toString().trim().toIntOrNull()?.coerceIn(1, 60) ?: Prefs.DEFAULT_RPM)
             .apply()
     }
 

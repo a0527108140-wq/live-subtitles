@@ -37,7 +37,7 @@ class CaptionService : Service() {
         const val EXTRA_DATA = "data"
         private const val CHANNEL = "captions"
         private const val SAMPLE_RATE = 16_000
-        private const val CHUNK_SECONDS = 4
+        private const val MIN_CHUNK_SECONDS = 4
         private const val SILENCE_RMS = 250.0
 
         @Volatile
@@ -55,6 +55,8 @@ class CaptionService : Service() {
     private var active = false
     @Volatile
     private var lastText = ""
+    @Volatile
+    private var pauseUntil = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -156,7 +158,12 @@ class CaptionService : Service() {
         active = true
 
         Thread {
-            val chunkBytes = SAMPLE_RATE * 2 * CHUNK_SECONDS
+            // Free-tier keys allow only a few requests per minute, so each clip
+            // covers 60/RPM seconds. No audio is dropped between clips.
+            val rpm = getSharedPreferences(Prefs.NAME, MODE_PRIVATE)
+                .getInt(Prefs.RPM, Prefs.DEFAULT_RPM).coerceIn(1, 60)
+            val chunkSeconds = max(MIN_CHUNK_SECONDS, (60 + rpm - 1) / rpm)
+            val chunkBytes = SAMPLE_RATE * 2 * chunkSeconds
             val buf = ByteArray(chunkBytes)
             var silentChunks = 0
             while (active) {
@@ -179,6 +186,7 @@ class CaptionService : Service() {
                     continue
                 }
                 silentChunks = 0
+                if (System.currentTimeMillis() < pauseUntil) continue
                 // Don't let requests pile up if the network is slow.
                 if (pending.get() >= 2) continue
                 pending.incrementAndGet()
@@ -205,11 +213,19 @@ class CaptionService : Service() {
         val text = try {
             GeminiClient.transcribe(key, model, Wav.wrap(pcm, SAMPLE_RATE), lastText).trim()
         } catch (e: Exception) {
-            "⚠ ${e.message ?: "שגיאת רשת"}"
+            val msg = e.message ?: "שגיאת רשת"
+            if (msg.startsWith("Gemini 429")) {
+                val secs = Regex("retry in ([0-9.]+)s").find(msg)?.groupValues?.get(1)
+                    ?.toDoubleOrNull()?.toLong()?.plus(1) ?: 20L
+                pauseUntil = System.currentTimeMillis() + secs * 1000
+                "⏳ הגעת למגבלת הבקשות של Gemini. ממשיך בעוד $secs שניות"
+            } else {
+                "⚠ " + msg.take(160)
+            }
         }
         if (!active) return
         if (text.isEmpty() || text == "-") return
-        if (!text.startsWith("⚠")) lastText = text
+        if (!text.startsWith("⚠") && !text.startsWith("⏳")) lastText = text
         main.post { overlay?.setText(text) }
     }
 
